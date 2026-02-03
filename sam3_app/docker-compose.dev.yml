@@ -1,0 +1,55 @@
+# Development docker-compose with hot reload
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sam3-backend-dev
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount source code for hot reload
+      - ./backend:/app
+      # Mount SAM3 package from parent directory
+      - ../:/workspace:ro
+      # Persist temp data
+      - sam3_temp:/tmp/sam3tracker
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - SAM3_CHUNK_SIZE=500
+      - SAM3_IOU_THRESHOLD=0.3
+      - TEMP_DIR=/tmp/sam3tracker
+      - PYTHONPATH=/workspace
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: sam3-frontend-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount source code for hot reload
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+    command: npm run dev
+    restart: unless-stopped
+
+volumes:
+  sam3_temp:
