@@ -51,7 +51,7 @@ if torch.cuda.is_available():
 # ============== USER CONFIGURATION ==============
 
 # Input video path (can be MP4 file or folder of JPEG frames)
-VIDEO_PATH = "B2_C1_D1_4270_4256_corrected.mp4"  # Change this to your video path
+VIDEO_PATH = "sample3.mp4"  # Change this to your video path
 
 # Text prompt describing the object(s) to track (ONLY used for first chunk)
 PROMPT_TEXT = "pig"  # Change this to your desired prompt
@@ -381,19 +381,17 @@ def track_video_with_bbox_continuity(
             print(f"Using BOUNDING BOXES from previous chunk ({len(prev_chunk_detections)} objects)")
 
             if prev_chunk_detections:
+                # SAM3 only allows one box per add_prompt call
+                # Track seen local IDs to identify the new one after each call
+                seen_local_ids = set()
+
                 for det in prev_chunk_detections:
                     global_id = det['global_id']
                     box_xywh = det['box_xywh']
 
-                    # SAM3 expects bounding_boxes as List[List[float]] in xywh format
-                    # Ensure proper conversion from numpy to Python native types
                     box_list = [[float(x) for x in box_xywh]]
-                    # Labels: 1 = positive (object to track), must be List[int]
-                    box_labels = [int(1)]
+                    box_labels = [1]
 
-                    print(f"  Adding box prompt for ID {global_id}: box={box_list[0]}")
-
-                    # Add box prompt with the same global_id as obj_id
                     response = predictor.handle_request(
                         request=dict(
                             type="add_prompt",
@@ -401,12 +399,24 @@ def track_video_with_bbox_continuity(
                             frame_index=0,
                             bounding_boxes=box_list,
                             bounding_box_labels=box_labels,
-                            obj_id=int(global_id),
                         )
                     )
 
-                    # Map global_id to itself (we're using global_id as obj_id)
-                    chunk_id_mapping[int(global_id)] = int(global_id)
+                    # Find the NEW local_id (the one we haven't seen yet)
+                    returned_ids = response["outputs"]["out_obj_ids"]
+                    new_local_id = None
+                    for lid in returned_ids:
+                        lid = int(lid)
+                        if lid not in seen_local_ids:
+                            new_local_id = lid
+                            seen_local_ids.add(lid)
+                            break
+
+                    if new_local_id is not None:
+                        chunk_id_mapping[new_local_id] = global_id
+                        print(f"  Mapped local_id {new_local_id} -> global_id {global_id}: box={box_list[0]}")
+                    else:
+                        print(f"  WARNING: Could not find new local_id for global_id {global_id}")
 
                 print(f"Initialized {len(chunk_id_mapping)} objects from previous chunk")
             else:
