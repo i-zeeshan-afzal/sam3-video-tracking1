@@ -67,6 +67,8 @@ MASK_ALPHA = 0.5  # Transparency of mask overlay (0-1)
 # Chunked processing settings
 CHUNK_SIZE = 500  # Number of frames per chunk (adjust based on GPU memory)
 
+ALWAYS_TEXT_PROMPT = True
+
 # ===============================================
 
 # Use sample video from SAM3 assets if VIDEO_PATH doesn't exist
@@ -352,7 +354,7 @@ def track_video_with_bbox_continuity(
         # ID mapping for this chunk: local_id -> global_id
         chunk_id_mapping = {}
 
-        if chunk_idx == 0:
+        if chunk_idx == 0 or ALWAYS_TEXT_PROMPT:
             # ============================================================
             # FIRST CHUNK: Use text prompt to detect objects
             # ============================================================
