@@ -51,10 +51,10 @@ if torch.cuda.is_available():
 # ============== USER CONFIGURATION ==============
 
 # Input video path (can be MP4 file or folder of JPEG frames)
-VIDEO_PATH = "sample3.mp4"  # Change this to your video path
+VIDEO_PATH = "B6_C1_D2_4567_4630_corrected.mp4"  # Change this to your video path
 
 # Text prompt describing the object(s) to track (ONLY used for first chunk)
-PROMPT_TEXT = "pig"  # Change this to your desired prompt
+PROMPT_TEXT = "animal"  # Change this to your desired prompt
 
 # Output paths
 OUTPUT_VIDEO_PATH = "output_bbox_tracking.mp4"
@@ -69,17 +69,8 @@ CHUNK_SIZE = 500  # Number of frames per chunk (adjust based on GPU memory)
 
 ALWAYS_TEXT_PROMPT = True
 
-# ===============================================
-
-# Use sample video from SAM3 assets if VIDEO_PATH doesn't exist
-if not os.path.exists(VIDEO_PATH):
-    sam3_root = os.path.join(os.path.dirname(sam3.__file__), "..")
-    sample_video = os.path.join(sam3_root, "assets/videos/0001")
-    if os.path.exists(sample_video):
-        VIDEO_PATH = sample_video
-        print(f"Using sample video from SAM3 assets: {VIDEO_PATH}")
-    else:
-        print(f"Warning: VIDEO_PATH '{VIDEO_PATH}' not found. Please provide a valid video path.")
+# Detection retry settings (if first frame detection fails, try subsequent frames)
+MAX_DETECTION_ATTEMPTS = 150  # Max frames to try for text detection
 
 # =============================================================================
 # 3. Build SAM3 Video Predictor
@@ -91,6 +82,8 @@ print(f"Using GPUs: {list(gpus_to_use)}")
 
 # Build the video predictor
 predictor = build_sam3_video_predictor(gpus_to_use=gpus_to_use)
+predictor.model.score_threshold_detection=0.3
+
 print("Model loaded successfully!")
 
 # =============================================================================
@@ -357,19 +350,110 @@ def track_video_with_bbox_continuity(
         if chunk_idx == 0 or ALWAYS_TEXT_PROMPT:
             # ============================================================
             # FIRST CHUNK: Use text prompt to detect objects
+            # Try multiple frames forward, then backtrack from end if needed
             # ============================================================
             print(f"Using TEXT PROMPT: '{prompt_text}'")
-            response = predictor.handle_request(
-                request=dict(
-                    type="add_prompt",
-                    session_id=session_id,
-                    frame_index=0,
-                    text=prompt_text,
+
+            # Expected object count (from previous chunk, or at least 1)
+            expected_count = len(prev_chunk_detections) if prev_chunk_detections else 1
+            best_output = None
+            best_frame = 0
+            best_count = 0
+            detection_success = False
+            final_frame = 0
+
+            # Forward search: try frames from the start
+            forward_limit = min(MAX_DETECTION_ATTEMPTS, chunk_frame_count)
+            print(f"Forward search (frames 0 to {forward_limit - 1})...")
+            for attempt_frame in range(forward_limit):
+                response = predictor.handle_request(
+                    request=dict(
+                        type="add_prompt",
+                        session_id=session_id,
+                        frame_index=attempt_frame,
+                        text=prompt_text,
+                    )
                 )
-            )
-            initial_output = response["outputs"]
+                initial_output = response["outputs"]
+                num_detected = len(initial_output["out_obj_ids"])
+
+                # Track best detection so far
+                if num_detected > best_count:
+                    best_output = initial_output
+                    best_frame = attempt_frame
+                    best_count = num_detected
+
+                # If we found enough objects, use this frame
+                if num_detected >= expected_count:
+                    print(f"Detected {num_detected} object(s) on frame {attempt_frame}")
+                    detection_success = True
+                    final_frame = attempt_frame
+                    break
+                else:
+                    print(f"Frame {attempt_frame}: only {num_detected} objects (expected {expected_count}), trying next frame...")
+                    _ = predictor.handle_request(
+                        request=dict(type="reset_session", session_id=session_id)
+                    )
+
+            # Backtrack search: try frames from the end if forward search failed
+            if not detection_success and best_count < expected_count:
+                backtrack_start = chunk_frame_count - 1
+                backtrack_end = max(forward_limit, chunk_frame_count - MAX_DETECTION_ATTEMPTS)
+                print(f"\nBacktrack search (frames {backtrack_start} to {backtrack_end})...")
+                _ = predictor.handle_request(
+                    request=dict(type="reset_session", session_id=session_id)
+                )
+
+                for attempt_frame in range(backtrack_start, backtrack_end - 1, -1):
+                    response = predictor.handle_request(
+                        request=dict(
+                            type="add_prompt",
+                            session_id=session_id,
+                            frame_index=attempt_frame,
+                            text=prompt_text,
+                        )
+                    )
+                    initial_output = response["outputs"]
+                    num_detected = len(initial_output["out_obj_ids"])
+
+                    # Track best detection so far
+                    if num_detected > best_count:
+                        best_output = initial_output
+                        best_frame = attempt_frame
+                        best_count = num_detected
+
+                    # If we found enough objects, use this frame
+                    if num_detected >= expected_count:
+                        print(f"Detected {num_detected} object(s) on frame {attempt_frame} (backtrack)")
+                        detection_success = True
+                        final_frame = attempt_frame
+                        break
+                    else:
+                        print(f"Frame {attempt_frame}: only {num_detected} objects (expected {expected_count}), trying previous frame...")
+                        _ = predictor.handle_request(
+                            request=dict(type="reset_session", session_id=session_id)
+                        )
+
+            # If still no success, use the best detection we found
+            if not detection_success:
+                if best_output is not None and best_count > 0:
+                    print(f"\nUsing best detection found: {best_count} object(s) on frame {best_frame}")
+                    _ = predictor.handle_request(
+                        request=dict(type="reset_session", session_id=session_id)
+                    )
+                    response = predictor.handle_request(
+                        request=dict(
+                            type="add_prompt",
+                            session_id=session_id,
+                            frame_index=best_frame,
+                            text=prompt_text,
+                        )
+                    )
+                    initial_output = response["outputs"]
+                    final_frame = best_frame
+
             num_objects = len(initial_output["out_obj_ids"])
-            print(f"Detected {num_objects} object(s)")
+            print(f"Final detection: {num_objects} object(s) on frame {final_frame}")
 
             # Assign global IDs to detected objects
             for i, local_id in enumerate(initial_output["out_obj_ids"]):
@@ -422,17 +506,95 @@ def track_video_with_bbox_continuity(
 
                 print(f"Initialized {len(chunk_id_mapping)} objects from previous chunk")
             else:
-                # No previous detections - fall back to text prompt
+                # No previous detections - fall back to text prompt with retry + backtrack
                 print(f"No previous detections, falling back to text prompt: '{prompt_text}'")
-                response = predictor.handle_request(
-                    request=dict(
-                        type="add_prompt",
-                        session_id=session_id,
-                        frame_index=0,
-                        text=prompt_text,
+
+                best_output = None
+                best_frame = 0
+                best_count = 0
+                detection_success = False
+
+                # Forward search
+                forward_limit = min(MAX_DETECTION_ATTEMPTS, chunk_frame_count)
+                for attempt_frame in range(forward_limit):
+                    response = predictor.handle_request(
+                        request=dict(
+                            type="add_prompt",
+                            session_id=session_id,
+                            frame_index=attempt_frame,
+                            text=prompt_text,
+                        )
                     )
-                )
-                initial_output = response["outputs"]
+                    initial_output = response["outputs"]
+                    num_detected = len(initial_output["out_obj_ids"])
+
+                    if num_detected > best_count:
+                        best_output = initial_output
+                        best_frame = attempt_frame
+                        best_count = num_detected
+
+                    if num_detected >= 1:
+                        print(f"Detected {num_detected} object(s) on frame {attempt_frame}")
+                        detection_success = True
+                        break
+                    else:
+                        print(f"Frame {attempt_frame}: no objects detected, trying next frame...")
+                        _ = predictor.handle_request(
+                            request=dict(type="reset_session", session_id=session_id)
+                        )
+
+                # Backtrack search if forward failed
+                if not detection_success and best_count < 1:
+                    backtrack_start = chunk_frame_count - 1
+                    backtrack_end = max(forward_limit, chunk_frame_count - MAX_DETECTION_ATTEMPTS)
+                    print(f"Backtrack search (frames {backtrack_start} to {backtrack_end})...")
+                    _ = predictor.handle_request(
+                        request=dict(type="reset_session", session_id=session_id)
+                    )
+
+                    for attempt_frame in range(backtrack_start, backtrack_end - 1, -1):
+                        response = predictor.handle_request(
+                            request=dict(
+                                type="add_prompt",
+                                session_id=session_id,
+                                frame_index=attempt_frame,
+                                text=prompt_text,
+                            )
+                        )
+                        initial_output = response["outputs"]
+                        num_detected = len(initial_output["out_obj_ids"])
+
+                        if num_detected > best_count:
+                            best_output = initial_output
+                            best_frame = attempt_frame
+                            best_count = num_detected
+
+                        if num_detected >= 1:
+                            print(f"Detected {num_detected} object(s) on frame {attempt_frame} (backtrack)")
+                            detection_success = True
+                            break
+                        else:
+                            print(f"Frame {attempt_frame}: no objects detected, trying previous frame...")
+                            _ = predictor.handle_request(
+                                request=dict(type="reset_session", session_id=session_id)
+                            )
+
+                # Use best if no success
+                if not detection_success and best_output is not None and best_count > 0:
+                    print(f"Using best detection: {best_count} object(s) on frame {best_frame}")
+                    _ = predictor.handle_request(
+                        request=dict(type="reset_session", session_id=session_id)
+                    )
+                    response = predictor.handle_request(
+                        request=dict(
+                            type="add_prompt",
+                            session_id=session_id,
+                            frame_index=best_frame,
+                            text=prompt_text,
+                        )
+                    )
+                    initial_output = response["outputs"]
+
                 for i, local_id in enumerate(initial_output["out_obj_ids"]):
                     chunk_id_mapping[int(local_id)] = next_global_id
                     next_global_id += 1

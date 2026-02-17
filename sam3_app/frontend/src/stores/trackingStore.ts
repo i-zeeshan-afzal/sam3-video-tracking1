@@ -25,7 +25,7 @@ interface TrackingState {
   nextTrackId: number;
 
   // Actions
-  setFrameData: (frameIndex: number, detections: Detection[]) => void;
+  setFrameData: (frames: Record<number, Detection[]>) => void;
   addFrameData: (frameIndex: number, detections: Detection[]) => void;
   getFrameData: (frameIndex: number) => Detection[];
   clearFromFrame: (startFrame: number) => void;
@@ -59,11 +59,18 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
   nextTrackId: 0,
 
   // Frame data actions
-  setFrameData: (frameIndex, detections) => {
-    const { frameData } = get();
-    const newFrameData = new Map(frameData);
-    newFrameData.set(frameIndex, detections);
-    set({ frameData: newFrameData });
+  setFrameData: (frames) => {
+    const newFrameData = new Map<number, Detection[]>();
+    let maxTrackId = 0;
+    for (const [frameIndex, detections] of Object.entries(frames)) {
+      newFrameData.set(parseInt(frameIndex), detections as Detection[]);
+      for (const det of detections as Detection[]) {
+        if (det.trackId >= maxTrackId) {
+          maxTrackId = det.trackId + 1;
+        }
+      }
+    }
+    set({ frameData: newFrameData, nextTrackId: maxTrackId });
   },
 
   addFrameData: (frameIndex, detections) => {

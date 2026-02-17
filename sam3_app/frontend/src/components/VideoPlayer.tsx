@@ -1,12 +1,13 @@
 'use client';
 
 import { useRef, useCallback, useEffect } from 'react';
-import { FabricCanvas } from './FabricCanvas';
+import { ClickOverlay } from './ClickOverlay';
 import { P5Canvas } from './P5Canvas';
 import { PlaybackControls } from './PlaybackControls';
 import { useVideoStore } from '@/stores/videoStore';
 import { useTrackingStore } from '@/stores/trackingStore';
 import { useVideoPlayer } from '@/hooks/useVideoPlayer';
+import { getFrameUrl, getVideoUrl } from '@/lib/api';
 
 interface VideoPlayerProps {
   onPause?: () => void;
@@ -16,7 +17,7 @@ interface VideoPlayerProps {
 export function VideoPlayer({ onPause, onPlay }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { metadata, videoUrl, isPlaying } = useVideoStore();
+  const { metadata, isPlaying } = useVideoStore();
   const { loadEditingBoxesFromFrame, frameData } = useTrackingStore();
 
   const {
@@ -46,13 +47,13 @@ export function VideoPlayer({ onPause, onPlay }: VideoPlayerProps) {
     },
   });
 
-  // Show edit canvas when paused, playback canvas when playing
-  const showFabricCanvas = !isPlaying;
+  // Show edit overlay when paused, playback canvas when playing
+  const showClickOverlay = !isPlaying;
   const showP5Canvas = isPlaying;
 
   const hasTrackingData = frameData.size > 0;
 
-  if (!metadata || !videoUrl) {
+  if (!metadata) {
     return null;
   }
 
@@ -70,21 +71,24 @@ export function VideoPlayer({ onPause, onPlay }: VideoPlayerProps) {
         {/* HTML5 Video element */}
         <video
           ref={videoRef}
-          src={videoUrl}
+          src={getVideoUrl(metadata.videoId)}
+          poster={getFrameUrl(metadata.videoId, 0)}
           className="w-full h-full object-contain"
           onPlay={handlers.onPlay}
           onPause={handlers.onPause}
           onTimeUpdate={handlers.onTimeUpdate}
           onSeeked={handlers.onSeeked}
           onLoadedMetadata={handlers.onLoadedMetadata}
+          preload="auto"
           playsInline
           muted
+          crossOrigin="anonymous"
         />
 
         {/* Canvas overlays */}
-        <FabricCanvas
+        <ClickOverlay
           containerRef={containerRef}
-          visible={showFabricCanvas}
+          visible={showClickOverlay}
         />
         <P5Canvas
           containerRef={containerRef}

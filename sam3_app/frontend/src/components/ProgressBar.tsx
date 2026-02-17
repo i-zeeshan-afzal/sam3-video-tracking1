@@ -35,12 +35,9 @@ export function ProgressBar() {
           style={{ width: `${progress.percent}%` }}
         />
       </div>
-      {progress.currentChunk !== undefined && progress.totalChunks !== undefined && (
+      {progress.currentFrame !== undefined && progress.totalFrames !== undefined && (
         <p className="text-xs text-gray-500 mt-2">
-          Chunk {progress.currentChunk + 1} / {progress.totalChunks}
-          {progress.currentFrame !== undefined && progress.totalFrames !== undefined && (
-            <span> | Frame {progress.currentFrame} / {progress.totalFrames}</span>
-          )}
+          Frame {progress.currentFrame} / {progress.totalFrames}
         </p>
       )}
     </div>

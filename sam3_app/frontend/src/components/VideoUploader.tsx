@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { Upload, Film, X } from 'lucide-react';
+import { Upload, Film } from 'lucide-react';
 import { uploadVideo } from '@/lib/api';
 import { useVideoStore } from '@/stores/videoStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -10,7 +10,7 @@ export function VideoUploader() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const { setMetadata, setVideoUrl } = useVideoStore();
+  const { setMetadata } = useVideoStore();
   const { mode, setMode, setError } = useUIStore();
 
   const handleUpload = useCallback(async (file: File) => {
@@ -23,21 +23,17 @@ export function VideoUploader() {
       setMode('uploading');
       setUploadProgress(0);
 
-      // Create local URL for video element
-      const videoUrl = URL.createObjectURL(file);
-
       // Upload to backend
       const metadata = await uploadVideo(file);
 
       setMetadata(metadata);
-      setVideoUrl(videoUrl);
       setMode('editing');
       setUploadProgress(100);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
       setMode('idle');
     }
-  }, [setMetadata, setVideoUrl, setMode, setError]);
+  }, [setMetadata, setMode, setError]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();

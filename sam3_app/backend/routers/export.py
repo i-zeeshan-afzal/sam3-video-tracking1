@@ -59,7 +59,7 @@ async def export_csv(video_id: str):
 async def start_video_export(video_id: str, request: ExportVideoRequest):
     """
     Start exporting annotated video.
-    Progress is streamed via WebSocket.
+    Poll /api/export/video/{task_id}/status for progress.
     """
     session = session_manager.get_session(video_id)
     if not session:
@@ -111,15 +111,6 @@ async def run_video_export(video_id: str, task_id: str):
             _export_tasks[task_id]["progress"] = percent
             _export_tasks[task_id]["message"] = message
 
-            # Send WebSocket message if connected
-            websocket = session_manager.get_websocket(video_id)
-            if websocket:
-                asyncio.create_task(websocket.send_json({
-                    "type": "export_progress",
-                    "percent": percent,
-                    "message": message,
-                }))
-
         # Run export
         await export_service.export_annotated_video(
             video_path=video_path,
@@ -131,15 +122,6 @@ async def run_video_export(video_id: str, task_id: str):
 
         _export_tasks[task_id]["status"] = "completed"
         _export_tasks[task_id]["output_path"] = str(output_path)
-
-        # Send completion message
-        websocket = session_manager.get_websocket(video_id)
-        if websocket:
-            await websocket.send_json({
-                "type": "export_complete",
-                "export_type": "video",
-                "download_url": f"/api/export/video/{video_id}/download",
-            })
 
     except Exception as e:
         _export_tasks[task_id]["status"] = "error"
@@ -175,73 +157,3 @@ async def get_export_status(task_id: str):
         raise HTTPException(status_code=404, detail="Task not found")
 
     return _export_tasks[task_id]
-
-
-# Track merge endpoint
-@router.post("/tracks/{video_id}/merge")
-async def merge_tracks(video_id: str, source_track_id: int, target_track_id: int):
-    """
-    Merge one track into another.
-    All detections from source_track_id are reassigned to target_track_id.
-    """
-    session = session_manager.get_session(video_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    tracking_data = session_manager.get_tracking_data(video_id)
-    if not tracking_data:
-        raise HTTPException(status_code=400, detail="No tracking data available")
-
-    session_manager.update_activity(video_id)
-
-    # Perform merge
-    tracking_data.merge_tracks(source_track_id, target_track_id)
-
-    return {
-        "status": "ok",
-        "message": f"Track {source_track_id} merged into track {target_track_id}",
-        "remaining_tracks": tracking_data.get_all_track_ids(),
-    }
-
-
-@router.get("/tracks/{video_id}")
-async def get_tracks(video_id: str):
-    """
-    Get all track information for a video.
-    """
-    session = session_manager.get_session(video_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    tracking_data = session_manager.get_tracking_data(video_id)
-    if not tracking_data:
-        return {"tracks": []}
-
-    session_manager.update_activity(video_id)
-
-    from config import get_track_color
-
-    tracks = []
-    for track_id in tracking_data.get_all_track_ids():
-        track_info = tracking_data.get_track_info(track_id, get_track_color(track_id))
-        tracks.append(track_info.to_dict())
-
-    return {"tracks": tracks}
-
-
-@router.get("/tracking/{video_id}/data")
-async def get_tracking_data(video_id: str):
-    """
-    Get all tracking data for a video.
-    """
-    session = session_manager.get_session(video_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    tracking_data = session_manager.get_tracking_data(video_id)
-    if not tracking_data:
-        return {"frames": {}}
-
-    session_manager.update_activity(video_id)
-
-    return {"frames": tracking_data.to_dict()}

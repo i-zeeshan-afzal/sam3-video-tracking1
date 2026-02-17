@@ -127,6 +127,10 @@ export function useVideoPlayer(options: UseVideoPlayerOptions = {}) {
 
   const handleLoadedMetadata = useCallback(() => {
     setIsReady(true);
+    // Force browser to decode and display the first frame
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0.001;
+    }
   }, []);
 
   // Keyboard controls

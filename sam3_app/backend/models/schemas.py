@@ -61,13 +61,23 @@ class TrackResponse(BaseModel):
     task_id: str
 
 
-# Retrack request (same structure as TrackRequest)
-class RetrackRequest(TrackRequest):
-    """Request to re-track from a specific frame."""
-    pass
-
-
 # Export request/response
+class SegmentClickRequest(BaseModel):
+    """Request to segment an object by clicking on it."""
+    video_id: str
+    frame_index: int
+    x: float  # absolute pixel x
+    y: float  # absolute pixel y
+    obj_id: int  # track ID assigned by frontend
+
+
+class SegmentClickResponse(BaseModel):
+    """Response with the segmented object's bounding box."""
+    obj_id: int
+    box: BoundingBox
+    confidence: float
+
+
 class ExportVideoRequest(BaseModel):
     """Request to export annotated video."""
     include_masks: bool = False
@@ -76,62 +86,3 @@ class ExportVideoRequest(BaseModel):
 class ExportResponse(BaseModel):
     """Response when export task is started."""
     task_id: str
-
-
-class ExportCompleteResponse(BaseModel):
-    """Response when export is complete."""
-    download_url: str
-
-
-# WebSocket message types
-class TrackingFrameMessage(BaseModel):
-    """WebSocket message for per-frame tracking result."""
-    type: str = "tracking_frame"
-    frame_index: int
-    total_frames: int
-    chunk_index: int
-    total_chunks: int
-    detections: List[BoundingBoxWithConfidence]
-
-
-class ChunkCompleteMessage(BaseModel):
-    """WebSocket message for chunk completion."""
-    type: str = "chunk_complete"
-    chunk_index: int
-    total_chunks: int
-    objects_carried: int
-
-
-class TrackingCompleteMessage(BaseModel):
-    """WebSocket message for tracking completion."""
-    type: str = "tracking_complete"
-    total_frames: int
-    total_detections: int
-    unique_tracks: int
-
-
-class ExportProgressMessage(BaseModel):
-    """WebSocket message for export progress."""
-    type: str = "export_progress"
-    percent: int
-    message: str
-
-
-class ExportCompleteMessage(BaseModel):
-    """WebSocket message for export completion."""
-    type: str = "export_complete"
-    export_type: str  # "video" or "csv"
-    download_url: str
-
-
-class ErrorMessage(BaseModel):
-    """WebSocket message for errors."""
-    type: str = "error"
-    message: str
-
-
-# Track merge request
-class TrackMergeRequest(BaseModel):
-    """Request to merge tracks."""
-    source_track_id: int
-    target_track_id: int

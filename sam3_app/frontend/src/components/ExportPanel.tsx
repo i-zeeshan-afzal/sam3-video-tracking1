@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Download, Film, FileText } from 'lucide-react';
 import { useVideoStore } from '@/stores/videoStore';
 import { useTrackingStore } from '@/stores/trackingStore';
 import { useUIStore } from '@/stores/uiStore';
-import { getExportCsvUrl, startVideoExport, getExportVideoUrl } from '@/lib/api';
+import { getExportCsvUrl, startVideoExport, getExportStatus, getExportVideoUrl } from '@/lib/api';
 
 export function ExportPanel() {
   const [isExportingVideo, setIsExportingVideo] = useState(false);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { metadata } = useVideoStore();
   const { frameData } = useTrackingStore();
@@ -19,12 +20,10 @@ export function ExportPanel() {
   // Export CSV
   const handleExportCsv = useCallback(() => {
     if (!metadata) return;
-
-    // Open download link in new tab
     window.open(getExportCsvUrl(metadata.videoId), '_blank');
   }, [metadata]);
 
-  // Export Video
+  // Export Video with polling
   const handleExportVideo = useCallback(async () => {
     if (!metadata) return;
 
@@ -33,14 +32,36 @@ export function ExportPanel() {
       setMode('exporting');
       setProgress({ percent: 0, message: 'Starting video export...' });
 
-      await startVideoExport(metadata.videoId);
+      const taskId = await startVideoExport(metadata.videoId);
 
-      // Progress will be updated via WebSocket
-      // When complete, download will be triggered
+      // Poll for completion
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const status = await getExportStatus(taskId);
+          setProgress({
+            percent: status.progress || 0,
+            message: status.message || 'Exporting...',
+          });
+
+          if (status.status === 'completed') {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            setProgress({ percent: 100, message: 'Export complete' });
+            setMode('editing');
+            setIsExportingVideo(false);
+            window.open(getExportVideoUrl(metadata.videoId), '_blank');
+          } else if (status.status === 'error') {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            setError('Export failed');
+            setMode('editing');
+            setIsExportingVideo(false);
+          }
+        } catch {
+          // Network error, keep trying
+        }
+      }, 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed');
       setMode('editing');
-    } finally {
       setIsExportingVideo(false);
     }
   }, [metadata, setMode, setProgress, setError]);

@@ -144,6 +144,10 @@ logs/
 runs/
 tensorboard/
 
+# Node / Next.js
+node_modules/
+.next/
+
 # OS specific
 .DS_Store
 Thumbs.db

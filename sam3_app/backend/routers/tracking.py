@@ -2,27 +2,34 @@
 Tracking API router.
 """
 
+import logging
+import traceback
 import uuid
-import asyncio
-from pathlib import Path
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from fastapi import APIRouter, HTTPException
 
-from config import get_session_dir, SAM3_CHUNK_SIZE
+import torch
+
+from config import get_session_dir
 from models.schemas import (
     DetectRequest, DetectResponse,
     TrackRequest, TrackResponse,
-    RetrackRequest,
     BoundingBoxWithConfidence,
 )
-from models.detection import TrackingData
 from utils.video_utils import VideoFrameReader, extract_chunk_frames
 from utils.cleanup import session_manager
 from services.sam3_tracker import sam3_tracker
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 # Store active tracking tasks
 _tracking_tasks = {}
+
+# Single-worker executor (one GPU tracking at a time)
+_executor = ThreadPoolExecutor(max_workers=1)
 
 
 @router.post("/detect", response_model=DetectResponse)
@@ -81,7 +88,6 @@ async def detect_objects(request: DetectRequest):
             ))
 
         # Cleanup
-        import shutil
         if temp_dir.exists():
             shutil.rmtree(temp_dir)
 
@@ -92,10 +98,10 @@ async def detect_objects(request: DetectRequest):
 
 
 @router.post("/track", response_model=TrackResponse)
-async def start_tracking(request: TrackRequest, background_tasks: BackgroundTasks):
+async def start_tracking(request: TrackRequest):
     """
     Start tracking objects through the video.
-    Results are streamed via WebSocket.
+    Returns a task_id to poll for progress and results.
     """
     session = session_manager.get_session(request.video_id)
     if not session:
@@ -109,57 +115,127 @@ async def start_tracking(request: TrackRequest, background_tasks: BackgroundTask
     # Store task info
     _tracking_tasks[task_id] = {
         "video_id": request.video_id,
-        "status": "pending",
-        "start_frame": request.start_frame,
-        "boxes": [b.model_dump() for b in request.boxes],
-        "text_prompt": request.text_prompt,
-        "chunk_size": request.chunk_size,
+        "status": "running",
+        "progress_percent": 0,
+        "current_frame": 0,
+        "total_frames": session["metadata"]["frame_count"],
+        "message": "Starting tracking...",
     }
+
+    # Run tracking in background thread (GPU-bound work)
+    _executor.submit(
+        _run_tracking_task,
+        task_id,
+        request.video_id,
+        request.start_frame,
+        [b.model_dump() for b in request.boxes],
+        request.text_prompt,
+        request.chunk_size,
+        session,
+    )
 
     return TrackResponse(task_id=task_id)
 
 
-@router.post("/retrack", response_model=TrackResponse)
-async def retrack_from_frame(request: RetrackRequest, background_tasks: BackgroundTasks):
-    """
-    Re-track from a specific frame to the end of the video.
-    Discards all tracking data from start_frame onwards.
-    """
-    session = session_manager.get_session(request.video_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+def _run_tracking_task(
+    task_id: str,
+    video_id: str,
+    start_frame: int,
+    boxes: list,
+    text_prompt: str | None,
+    chunk_size: int,
+    session: dict,
+):
+    """Run tracking in a background thread."""
+    try:
+        video_path = session["video_path"]
+        session_dir = get_session_dir(video_id)
+        frame_reader = VideoFrameReader(video_path)
 
-    session_manager.update_activity(request.video_id)
+        def progress_callback(current_frame: int, total_frames: int):
+            # Check for cancellation
+            if _tracking_tasks.get(task_id, {}).get("status") == "cancelled":
+                raise InterruptedError("Tracking cancelled")
 
-    # Clear existing tracking data from start_frame
-    tracking_data = session_manager.get_tracking_data(request.video_id)
-    if tracking_data:
-        tracking_data.clear_from_frame(request.start_frame)
+            percent = int((current_frame / max(total_frames, 1)) * 100)
+            _tracking_tasks[task_id].update({
+                "progress_percent": percent,
+                "current_frame": current_frame,
+                "total_frames": total_frames,
+                "message": f"Processing frame {current_frame}/{total_frames}",
+            })
 
-    # Generate task ID
-    task_id = str(uuid.uuid4())
+        # SAM3's tracker enters a permanent bfloat16 autocast in the thread
+        # that loads the model.  torch.autocast is thread-local, so we must
+        # re-enter it here since tracking runs in a background thread.
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            tracking_data = sam3_tracker.track_video_chunked(
+                video_path=video_path,
+                frame_reader=frame_reader,
+                start_frame=start_frame,
+                boxes=boxes,
+                text_prompt=text_prompt,
+                chunk_size=chunk_size,
+                session_dir=session_dir,
+                progress_callback=progress_callback,
+            )
 
-    # Store task info
-    _tracking_tasks[task_id] = {
-        "video_id": request.video_id,
-        "status": "pending",
-        "start_frame": request.start_frame,
-        "boxes": [b.model_dump() for b in request.boxes],
-        "text_prompt": request.text_prompt,
-        "chunk_size": request.chunk_size,
-        "is_retrack": True,
-    }
+        # Store results in session
+        session_manager.set_tracking_data(video_id, tracking_data)
 
-    return TrackResponse(task_id=task_id)
+        _tracking_tasks[task_id].update({
+            "status": "completed",
+            "progress_percent": 100,
+            "message": "Tracking complete",
+            "total_detections": tracking_data.total_detections,
+            "unique_tracks": tracking_data.unique_tracks,
+        })
+
+    except InterruptedError:
+        _tracking_tasks[task_id]["status"] = "cancelled"
+    except Exception as e:
+        logger.error("[tracking] Task %s FAILED:\n%s", task_id, traceback.format_exc())
+        _tracking_tasks[task_id].update({
+            "status": "error",
+            "message": str(e),
+        })
 
 
 @router.get("/track/{task_id}/status")
 async def get_tracking_status(task_id: str):
-    """Get status of a tracking task."""
+    """Get status and progress of a tracking task."""
     if task_id not in _tracking_tasks:
         raise HTTPException(status_code=404, detail="Task not found")
 
-    return _tracking_tasks[task_id]
+    task = _tracking_tasks[task_id]
+    return {
+        "status": task["status"],
+        "progress_percent": task.get("progress_percent", 0),
+        "current_frame": task.get("current_frame", 0),
+        "total_frames": task.get("total_frames", 0),
+        "message": task.get("message", ""),
+    }
+
+
+@router.get("/track/{task_id}/results")
+async def get_tracking_results(task_id: str):
+    """Get full tracking results when task is completed."""
+    if task_id not in _tracking_tasks:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    task = _tracking_tasks[task_id]
+    if task["status"] != "completed":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Task not completed (status: {task['status']})"
+        )
+
+    video_id = task["video_id"]
+    tracking_data = session_manager.get_tracking_data(video_id)
+    if not tracking_data:
+        raise HTTPException(status_code=404, detail="No tracking data found")
+
+    return {"frames": tracking_data.to_dict()}
 
 
 @router.delete("/track/{task_id}")
@@ -172,12 +248,51 @@ async def cancel_tracking(task_id: str):
     return {"status": "cancelled"}
 
 
-def get_tracking_task(task_id: str):
-    """Get tracking task info (for WebSocket)."""
-    return _tracking_tasks.get(task_id)
+@router.get("/tracking/{video_id}/data")
+async def get_tracking_data(video_id: str):
+    """Get all tracking data for a video."""
+    tracking_data = session_manager.get_tracking_data(video_id)
+    if not tracking_data:
+        raise HTTPException(status_code=404, detail="No tracking data found")
+
+    return {"frames": tracking_data.to_dict()}
 
 
-def update_tracking_task_status(task_id: str, status: str):
-    """Update tracking task status."""
-    if task_id in _tracking_tasks:
-        _tracking_tasks[task_id]["status"] = status
+@router.get("/tracks/{video_id}")
+async def get_tracks(video_id: str):
+    """Get track info for a video."""
+    from config import get_track_color
+
+    tracking_data = session_manager.get_tracking_data(video_id)
+    if not tracking_data:
+        return {"tracks": []}
+
+    track_ids = tracking_data.get_all_track_ids()
+    tracks = []
+    for tid in track_ids:
+        color = get_track_color(tid)
+        info = tracking_data.get_track_info(tid, color)
+        tracks.append(info.to_dict() if hasattr(info, 'to_dict') else {
+            "track_id": info.track_id,
+            "color": info.color,
+            "label": info.label,
+            "frame_ranges": info.frame_ranges,
+            "total_detections": info.total_detections,
+        })
+
+    return {"tracks": tracks}
+
+
+@router.post("/tracks/{video_id}/merge")
+async def merge_tracks(video_id: str, source_track_id: int, target_track_id: int):
+    """Merge two tracks."""
+    tracking_data = session_manager.get_tracking_data(video_id)
+    if not tracking_data:
+        raise HTTPException(status_code=404, detail="No tracking data found")
+
+    tracking_data.merge_tracks(source_track_id, target_track_id)
+
+    return {
+        "status": "ok",
+        "remaining_tracks": tracking_data.get_all_track_ids(),
+    }

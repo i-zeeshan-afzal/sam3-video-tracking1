@@ -36,7 +36,7 @@ async def upload_video(video: UploadFile = File(...)):
 
     # Save uploaded file
     video_path = session_dir / "original.mp4"
-
+    print(f'VIDEO PATH: {video_path}')
     try:
         # Check file size (read in chunks to handle large files)
         total_size = 0

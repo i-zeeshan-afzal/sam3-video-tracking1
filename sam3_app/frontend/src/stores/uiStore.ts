@@ -16,7 +16,7 @@ interface UIState {
   error: string | null;
 
   // Tool selection
-  selectedTool: 'select' | 'draw';
+  selectedTool: 'select' | 'click';
 
   // Dialogs
   showConfirmDialog: boolean;
@@ -32,7 +32,7 @@ interface UIState {
   setProgress: (progress: ProgressInfo | null) => void;
   updateProgress: (updates: Partial<ProgressInfo>) => void;
   setError: (error: string | null) => void;
-  setSelectedTool: (tool: 'select' | 'draw') => void;
+  setSelectedTool: (tool: 'select' | 'click') => void;
 
   showConfirm: (title: string, message: string) => Promise<boolean>;
   hideConfirm: () => void;
@@ -47,7 +47,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   mode: 'idle',
   progress: null,
   error: null,
-  selectedTool: 'select',
+  selectedTool: 'click',
   showConfirmDialog: false,
   confirmDialogProps: null,
 
@@ -99,7 +99,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     mode: 'idle',
     progress: null,
     error: null,
-    selectedTool: 'select',
+    selectedTool: 'click',
     showConfirmDialog: false,
     confirmDialogProps: null,
   }),

@@ -51,79 +51,12 @@ export interface BoundingBox {
   isUserDrawn: boolean;
 }
 
-// WebSocket message types
-export type WebSocketMessageType =
-  | 'tracking_frame'
-  | 'chunk_complete'
-  | 'tracking_complete'
-  | 'export_progress'
-  | 'export_complete'
-  | 'error'
-  | 'pong';
-
-export interface TrackingFrameMessage {
-  type: 'tracking_frame';
-  frame_index: number;
-  total_frames: number;
-  chunk_index: number;
-  total_chunks: number;
-  detections: Detection[];
-}
-
-export interface ChunkCompleteMessage {
-  type: 'chunk_complete';
-  chunk_index: number;
-  total_chunks: number;
-  objects_carried: number;
-}
-
-export interface TrackingCompleteMessage {
-  type: 'tracking_complete';
-  total_frames: number;
-  total_detections: number;
-  unique_tracks: number;
-}
-
-export interface ExportProgressMessage {
-  type: 'export_progress';
-  percent: number;
-  message: string;
-}
-
-export interface ExportCompleteMessage {
-  type: 'export_complete';
-  export_type: 'video' | 'csv';
-  download_url: string;
-}
-
-export interface ErrorMessage {
-  type: 'error';
-  message: string;
-}
-
-export type WebSocketMessage =
-  | TrackingFrameMessage
-  | ChunkCompleteMessage
-  | TrackingCompleteMessage
-  | ExportProgressMessage
-  | ExportCompleteMessage
-  | ErrorMessage
-  | { type: 'pong' };
-
 // UI State
 export type AppMode = 'idle' | 'uploading' | 'editing' | 'tracking' | 'playing' | 'exporting';
 
 export interface ProgressInfo {
   percent: number;
   message: string;
-  currentChunk?: number;
-  totalChunks?: number;
   currentFrame?: number;
   totalFrames?: number;
-}
-
-// Track merge request
-export interface TrackMergeRequest {
-  sourceTrackId: number;
-  targetTrackId: number;
 }

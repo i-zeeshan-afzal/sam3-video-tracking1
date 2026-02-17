@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { MousePointer, Square, Play, RotateCcw, Search } from 'lucide-react';
+import { MousePointer, Crosshair, Play, Search } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';
 import { useVideoStore } from '@/stores/videoStore';
 import { useTrackingStore } from '@/stores/trackingStore';
-import { detectObjects, startTracking, retrackFromFrame } from '@/lib/api';
+import { detectObjects, startTracking, closeSegmentSession } from '@/lib/api';
 
 interface ToolBarProps {
   onStartTracking: (taskId: string) => void;
@@ -15,7 +15,7 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
   const [isDetecting, setIsDetecting] = useState(false);
   const [isStartingTracking, setIsStartingTracking] = useState(false);
 
-  const { selectedTool, setSelectedTool, setMode, setError, showConfirm } = useUIStore();
+  const { selectedTool, setSelectedTool, setMode, setError } = useUIStore();
   const { metadata, currentFrame } = useVideoStore();
   const {
     textPrompt,
@@ -24,7 +24,6 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
     setEditingBoxes,
     convertEditingBoxesToDetections,
     frameData,
-    clearFromFrame,
   } = useTrackingStore();
 
   // Detect objects using text prompt
@@ -69,13 +68,16 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
     if (!metadata) return;
 
     if (editingBoxes.length === 0 && !textPrompt.trim()) {
-      setError('Please draw boxes or enter a text prompt first');
+      setError('Please click on objects or enter a text prompt first');
       return;
     }
 
     try {
       setIsStartingTracking(true);
       setMode('tracking');
+
+      // Close segment session before tracking (fire-and-forget)
+      closeSegmentSession(metadata.videoId).catch(() => {});
 
       const boxes = convertEditingBoxesToDetections();
       const taskId = await startTracking(
@@ -94,46 +96,6 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
     }
   }, [metadata, editingBoxes, textPrompt, convertEditingBoxesToDetections, setMode, setError, onStartTracking]);
 
-  // Re-track from current frame
-  const handleRetrack = useCallback(async () => {
-    if (!metadata) return;
-
-    if (editingBoxes.length === 0) {
-      setError('Please adjust boxes first');
-      return;
-    }
-
-    const confirmed = await showConfirm(
-      'Re-track from here?',
-      `This will discard all tracking data from frame ${currentFrame} onwards and re-process the video.`,
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setIsStartingTracking(true);
-      setMode('tracking');
-
-      // Clear data from current frame
-      clearFromFrame(currentFrame);
-
-      const boxes = convertEditingBoxesToDetections();
-      const taskId = await retrackFromFrame(
-        metadata.videoId,
-        currentFrame,
-        boxes,
-        textPrompt.trim() || undefined,
-      );
-
-      onStartTracking(taskId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to re-track');
-      setMode('editing');
-    } finally {
-      setIsStartingTracking(false);
-    }
-  }, [metadata, editingBoxes, currentFrame, textPrompt, convertEditingBoxesToDetections, clearFromFrame, setMode, setError, showConfirm, onStartTracking]);
-
   const hasTrackingData = frameData.size > 0;
 
   return (
@@ -148,20 +110,20 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
                 ? 'bg-teal-600'
                 : 'bg-gray-700 hover:bg-gray-600'
             }`}
-            title="Select tool"
+            title="Select tool — click boxes to select, Delete to remove"
           >
             <MousePointer className="w-5 h-5" />
           </button>
           <button
-            onClick={() => setSelectedTool('draw')}
+            onClick={() => setSelectedTool('click')}
             className={`p-2 rounded ${
-              selectedTool === 'draw'
+              selectedTool === 'click'
                 ? 'bg-teal-600'
                 : 'bg-gray-700 hover:bg-gray-600'
             }`}
-            title="Draw box tool"
+            title="Click to segment — click on objects to detect them"
           >
-            <Square className="w-5 h-5" />
+            <Crosshair className="w-5 h-5" />
           </button>
         </div>
 
@@ -197,40 +159,25 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
         {/* Divider */}
         <div className="w-px h-8 bg-gray-600" />
 
-        {/* Tracking buttons */}
+        {/* Tracking button */}
         <div className="flex gap-2">
-          {hasTrackingData ? (
-            <button
-              onClick={handleRetrack}
-              disabled={isStartingTracking}
-              className="px-4 py-2 bg-orange-600 hover:bg-orange-500 rounded disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isStartingTracking ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full spinner" />
-              ) : (
-                <RotateCcw className="w-4 h-4" />
-              )}
-              Re-track from here
-            </button>
-          ) : (
-            <button
-              onClick={handleStartTracking}
-              disabled={isStartingTracking}
-              className="px-4 py-2 bg-green-600 hover:bg-green-500 rounded disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isStartingTracking ? (
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full spinner" />
-              ) : (
-                <Play className="w-4 h-4" />
-              )}
-              Start Tracking
-            </button>
-          )}
+          <button
+            onClick={handleStartTracking}
+            disabled={isStartingTracking}
+            className="px-4 py-2 bg-green-600 hover:bg-green-500 rounded disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          >
+            {isStartingTracking ? (
+              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full spinner" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
+            {hasTrackingData ? 'Re-run Tracking' : 'Start Tracking'}
+          </button>
         </div>
 
         {/* Box count */}
         <div className="text-sm text-gray-400">
-          {editingBoxes.length} box{editingBoxes.length !== 1 ? 'es' : ''}
+          {editingBoxes.length} object{editingBoxes.length !== 1 ? 's' : ''}
         </div>
       </div>
     </div>

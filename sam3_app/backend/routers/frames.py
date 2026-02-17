@@ -1,9 +1,10 @@
 """
-Frame retrieval router.
+Frame and video retrieval router.
 """
 
+from pathlib import Path
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
 
 from utils.video_utils import VideoFrameReader
 from utils.cleanup import session_manager
@@ -47,6 +48,28 @@ async def get_frame(video_id: str, frame_index: int):
             "X-Frame-Index": str(frame_index),
             "X-Total-Frames": str(metadata["frame_count"]),
         }
+    )
+
+
+@router.get("/video/{video_id}")
+async def get_video(video_id: str):
+    """
+    Stream the video file for browser playback.
+    """
+    session = session_manager.get_session(video_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session_manager.update_activity(video_id)
+
+    video_path = Path(session["video_path"])
+    if not video_path.exists():
+        raise HTTPException(status_code=404, detail="Video file not found")
+
+    return FileResponse(
+        path=str(video_path),
+        media_type="video/mp4",
+        filename=session["metadata"].get("file_name", "video.mp4"),
     )
 
 

@@ -11,32 +11,24 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useVideoStore } from '@/stores/videoStore';
 import { useTrackingStore } from '@/stores/trackingStore';
 import { useUIStore } from '@/stores/uiStore';
-import { useWebSocket } from '@/hooks/useWebSocket';
+import { useTrackingPoller } from '@/hooks/useTrackingPoller';
 import { frameToTime } from '@/lib/utils';
 
 export default function Home() {
   const { metadata, setIsPlaying } = useVideoStore();
   const { loadEditingBoxesFromFrame, updateTracksFromFrameData } = useTrackingStore();
-  const { mode, setMode, setError } = useUIStore();
+  const { mode, setMode } = useUIStore();
 
-  // WebSocket connection
-  const { isConnected, startTracking } = useWebSocket({
-    videoId: metadata?.videoId || null,
-    onConnect: () => {
-      console.log('WebSocket connected');
-    },
-    onDisconnect: () => {
-      console.log('WebSocket disconnected');
-    },
-    onError: (error) => {
-      console.error('WebSocket error:', error);
-    },
+  // Tracking poller (replaces WebSocket)
+  const { startPolling, isPolling } = useTrackingPoller({
+    onComplete: () => console.log('Tracking complete'),
+    onError: (msg) => console.error('Tracking error:', msg),
   });
 
   // Handle tracking start
   const handleStartTracking = useCallback((taskId: string) => {
-    startTracking(taskId);
-  }, [startTracking]);
+    startPolling(taskId);
+  }, [startPolling]);
 
   // Handle seek from timeline
   const handleSeekToFrame = useCallback((frame: number) => {
@@ -120,13 +112,11 @@ export default function Home() {
         {/* Confirm dialog */}
         <ConfirmDialog />
 
-        {/* Connection status (debug) */}
-        {metadata && (
+        {/* Tracking status */}
+        {isPolling && (
           <div className="fixed bottom-4 right-4 text-xs">
-            <span className={`inline-block w-2 h-2 rounded-full mr-2 ${
-              isConnected ? 'bg-green-500' : 'bg-red-500'
-            }`} />
-            {isConnected ? 'Connected' : 'Disconnected'}
+            <span className="inline-block w-2 h-2 rounded-full mr-2 bg-yellow-500 animate-pulse" />
+            Tracking in progress...
           </div>
         )}
       </div>

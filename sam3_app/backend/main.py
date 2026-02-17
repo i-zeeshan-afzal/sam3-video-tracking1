@@ -2,13 +2,20 @@
 FastAPI application entry point for SAM3 Video Tracker.
 """
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Configure logging so all our logger.info/error calls show up
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+
 from config import ensure_temp_dir, TEMP_DIR
-from routers import upload, frames, tracking, export, websocket_router
+from routers import upload, frames, tracking, export, segment
 from utils.cleanup import session_manager
 
 
@@ -58,7 +65,7 @@ app.include_router(upload.router, prefix="/api", tags=["upload"])
 app.include_router(frames.router, prefix="/api", tags=["frames"])
 app.include_router(tracking.router, prefix="/api", tags=["tracking"])
 app.include_router(export.router, prefix="/api", tags=["export"])
-app.include_router(websocket_router.router, tags=["websocket"])
+app.include_router(segment.router, prefix="/api", tags=["segment"])
 
 
 @app.get("/")

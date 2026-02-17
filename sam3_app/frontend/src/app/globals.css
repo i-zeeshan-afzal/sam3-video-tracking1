@@ -98,11 +98,6 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
 }
 
-/* Fabric.js canvas cursor */
-.fabric-draw-mode {
-  cursor: crosshair !important;
-}
-
 /* Loading spinner */
 .spinner {
   animation: spin 1s linear infinite;

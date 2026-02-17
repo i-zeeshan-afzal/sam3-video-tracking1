@@ -28,7 +28,6 @@ class SessionManager:
             "metadata": metadata,
             "last_activity": datetime.now(),
             "tracking_data": None,
-            "websocket": None,
         }
 
     def update_activity(self, video_id: str):
@@ -53,17 +52,6 @@ class SessionManager:
         """Get tracking data for a session."""
         if video_id in self._sessions:
             return self._sessions[video_id].get("tracking_data")
-        return None
-
-    def set_websocket(self, video_id: str, websocket):
-        """Set WebSocket for a session."""
-        if video_id in self._sessions:
-            self._sessions[video_id]["websocket"] = websocket
-
-    def get_websocket(self, video_id: str):
-        """Get WebSocket for a session."""
-        if video_id in self._sessions:
-            return self._sessions[video_id].get("websocket")
         return None
 
     def cleanup_session(self, video_id: str):
