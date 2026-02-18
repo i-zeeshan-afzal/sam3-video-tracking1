@@ -103,6 +103,7 @@ export function VideoPlayer({ onPause, onPlay }: VideoPlayerProps) {
         onStepForward={stepForward}
         onStepBackward={stepBackward}
         onSeek={seekToTime}
+        onSeekToFrame={seekToFrame}
       />
     </div>
   );

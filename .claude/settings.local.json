@@ -4,7 +4,9 @@
       "Bash(npx tsc:*)",
       "mcp__claude-context__get_indexing_status",
       "mcp__claude-context__index_codebase",
-      "WebSearch"
+      "WebSearch",
+      "Bash(ollama pull:*)",
+      "mcp__claude-context__search_code"
     ]
   },
   "enabledMcpjsonServers": [

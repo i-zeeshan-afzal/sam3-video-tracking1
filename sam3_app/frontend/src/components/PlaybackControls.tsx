@@ -3,6 +3,7 @@
 import { Play, Pause, SkipBack, SkipForward } from 'lucide-react';
 import { useVideoStore } from '@/stores/videoStore';
 import { formatTime } from '@/lib/utils';
+import { RangeMarkers } from './RangeMarkers';
 
 interface PlaybackControlsProps {
   onPlay: () => void;
@@ -10,6 +11,7 @@ interface PlaybackControlsProps {
   onStepForward: () => void;
   onStepBackward: () => void;
   onSeek: (time: number) => void;
+  onSeekToFrame: (frame: number) => void;
 }
 
 export function PlaybackControls({
@@ -18,6 +20,7 @@ export function PlaybackControls({
   onStepForward,
   onStepBackward,
   onSeek,
+  onSeekToFrame,
 }: PlaybackControlsProps) {
   const { metadata, isPlaying, currentTime, currentFrame } = useVideoStore();
 
@@ -85,6 +88,9 @@ export function PlaybackControls({
         onChange={handleSeekChange}
         className="w-full"
       />
+
+      {/* Range markers */}
+      <RangeMarkers onSeekToFrame={onSeekToFrame} />
     </div>
   );
 }

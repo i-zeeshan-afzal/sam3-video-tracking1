@@ -16,7 +16,7 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
   const [isStartingTracking, setIsStartingTracking] = useState(false);
 
   const { selectedTool, setSelectedTool, setMode, setError } = useUIStore();
-  const { metadata, currentFrame } = useVideoStore();
+  const { metadata, currentFrame, startFrame, endFrame } = useVideoStore();
   const {
     textPrompt,
     setTextPrompt,
@@ -82,9 +82,11 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
       const boxes = convertEditingBoxesToDetections();
       const taskId = await startTracking(
         metadata.videoId,
-        0,
+        startFrame,
         boxes,
         textPrompt.trim() || undefined,
+        500,
+        endFrame,
       );
 
       onStartTracking(taskId);
@@ -94,7 +96,7 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
     } finally {
       setIsStartingTracking(false);
     }
-  }, [metadata, editingBoxes, textPrompt, convertEditingBoxesToDetections, setMode, setError, onStartTracking]);
+  }, [metadata, editingBoxes, textPrompt, convertEditingBoxesToDetections, setMode, setError, onStartTracking, startFrame, endFrame]);
 
   const hasTrackingData = frameData.size > 0;
 
@@ -175,9 +177,12 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
           </button>
         </div>
 
-        {/* Box count */}
+        {/* Box count and range info */}
         <div className="text-sm text-gray-400">
           {editingBoxes.length} object{editingBoxes.length !== 1 ? 's' : ''}
+          <span className="ml-2 text-gray-500">
+            | Frames {startFrame}–{endFrame}
+          </span>
         </div>
       </div>
     </div>

@@ -109,6 +109,14 @@ async def start_tracking(request: TrackRequest):
 
     session_manager.update_activity(request.video_id)
 
+    # Resolve end_frame
+    frame_count = session["metadata"]["frame_count"]
+    end_frame = request.end_frame if request.end_frame is not None else frame_count - 1
+    end_frame = min(end_frame, frame_count - 1)
+
+    if request.start_frame < 0 or request.start_frame >= end_frame:
+        raise HTTPException(status_code=400, detail="Invalid start_frame / end_frame range")
+
     # Generate task ID
     task_id = str(uuid.uuid4())
 
@@ -118,7 +126,7 @@ async def start_tracking(request: TrackRequest):
         "status": "running",
         "progress_percent": 0,
         "current_frame": 0,
-        "total_frames": session["metadata"]["frame_count"],
+        "total_frames": end_frame - request.start_frame + 1,
         "message": "Starting tracking...",
     }
 
@@ -128,6 +136,7 @@ async def start_tracking(request: TrackRequest):
         task_id,
         request.video_id,
         request.start_frame,
+        end_frame,
         [b.model_dump() for b in request.boxes],
         request.text_prompt,
         request.chunk_size,
@@ -141,6 +150,7 @@ def _run_tracking_task(
     task_id: str,
     video_id: str,
     start_frame: int,
+    end_frame: int,
     boxes: list,
     text_prompt: str | None,
     chunk_size: int,
@@ -173,6 +183,7 @@ def _run_tracking_task(
                 video_path=video_path,
                 frame_reader=frame_reader,
                 start_frame=start_frame,
+                end_frame=end_frame,
                 boxes=boxes,
                 text_prompt=text_prompt,
                 chunk_size=chunk_size,

@@ -29,6 +29,8 @@ class ExportService:
         output_path: str,
         video_width: int,
         video_height: int,
+        start_frame: Optional[int] = None,
+        end_frame: Optional[int] = None,
     ) -> str:
         """
         Export tracking data to CSV file.
@@ -38,6 +40,8 @@ class ExportService:
             output_path: Path to save CSV file
             video_width: Video width (for coordinate context)
             video_height: Video height (for coordinate context)
+            start_frame: Optional start frame filter (inclusive)
+            end_frame: Optional end frame filter (inclusive)
 
         Returns:
             Path to the saved CSV file
@@ -51,6 +55,10 @@ class ExportService:
             # Get all frame indices and sort them
             frame_data = tracking_data.to_dict()
             for frame_idx in sorted(frame_data.keys()):
+                if start_frame is not None and frame_idx < start_frame:
+                    continue
+                if end_frame is not None and frame_idx > end_frame:
+                    continue
                 detections = frame_data[frame_idx]
                 for det in detections:
                     writer.writerow([
@@ -72,6 +80,8 @@ class ExportService:
         output_path: str,
         progress_callback: Optional[Callable[[int, str], None]] = None,
         include_masks: bool = False,
+        start_frame: Optional[int] = None,
+        end_frame: Optional[int] = None,
     ) -> str:
         """
         Render annotated video with bounding boxes.
@@ -82,6 +92,8 @@ class ExportService:
             output_path: Path to save annotated video
             progress_callback: Optional callback(percent, message)
             include_masks: Whether to include segmentation masks
+            start_frame: Optional start frame (inclusive). None = 0.
+            end_frame: Optional end frame (inclusive). None = last frame.
 
         Returns:
             Path to the saved video file
@@ -90,6 +102,11 @@ class ExportService:
         total_frames = len(frame_reader)
         width, height = frame_reader.frame_size
         fps = frame_reader.fps
+
+        effective_start = start_frame if start_frame is not None else 0
+        effective_end = end_frame if end_frame is not None else total_frames - 1
+        effective_end = min(effective_end, total_frames - 1)
+        frames_to_export = effective_end - effective_start + 1
 
         # Create video writer
         writer, actual_path, needs_reencode = create_video_writer(
@@ -104,7 +121,7 @@ class ExportService:
         frame_data = tracking_data.to_dict()
 
         try:
-            for frame_idx in range(total_frames):
+            for frame_idx in range(effective_start, effective_end + 1):
                 # Read frame
                 frame = frame_reader[frame_idx]
                 if frame is None:
@@ -139,10 +156,11 @@ class ExportService:
                 writer.write(annotated_bgr)
 
                 # Report progress
-                if progress_callback and frame_idx % 30 == 0:
-                    percent = int((frame_idx / total_frames) * 100)
+                frames_done = frame_idx - effective_start
+                if progress_callback and frames_done % 30 == 0:
+                    percent = int((frames_done / max(frames_to_export, 1)) * 100)
                     await asyncio.sleep(0)  # Yield control
-                    progress_callback(percent, f"Rendering frame {frame_idx}/{total_frames}")
+                    progress_callback(percent, f"Rendering frame {frames_done}/{frames_to_export}")
 
         finally:
             writer.release()

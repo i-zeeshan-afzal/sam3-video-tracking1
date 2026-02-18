@@ -11,7 +11,7 @@ export function ExportPanel() {
   const [isExportingVideo, setIsExportingVideo] = useState(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { metadata } = useVideoStore();
+  const { metadata, startFrame, endFrame } = useVideoStore();
   const { frameData } = useTrackingStore();
   const { setMode, setError, setProgress } = useUIStore();
 
@@ -20,8 +20,8 @@ export function ExportPanel() {
   // Export CSV
   const handleExportCsv = useCallback(() => {
     if (!metadata) return;
-    window.open(getExportCsvUrl(metadata.videoId), '_blank');
-  }, [metadata]);
+    window.open(getExportCsvUrl(metadata.videoId, startFrame, endFrame), '_blank');
+  }, [metadata, startFrame, endFrame]);
 
   // Export Video with polling
   const handleExportVideo = useCallback(async () => {
@@ -32,7 +32,7 @@ export function ExportPanel() {
       setMode('exporting');
       setProgress({ percent: 0, message: 'Starting video export...' });
 
-      const taskId = await startVideoExport(metadata.videoId);
+      const taskId = await startVideoExport(metadata.videoId, false, startFrame, endFrame);
 
       // Poll for completion
       pollIntervalRef.current = setInterval(async () => {
@@ -64,7 +64,7 @@ export function ExportPanel() {
       setMode('editing');
       setIsExportingVideo(false);
     }
-  }, [metadata, setMode, setProgress, setError]);
+  }, [metadata, startFrame, endFrame, setMode, setProgress, setError]);
 
   if (!hasTrackingData) {
     return null;
@@ -72,7 +72,9 @@ export function ExportPanel() {
 
   return (
     <div className="bg-gray-800 rounded-lg p-4">
-      <h3 className="text-sm font-semibold text-gray-400 mb-3">Export</h3>
+      <h3 className="text-sm font-semibold text-gray-400 mb-3">
+        Export <span className="font-normal text-gray-500">(frames {startFrame}–{endFrame})</span>
+      </h3>
       <div className="flex gap-3">
         <button
           onClick={handleExportCsv}

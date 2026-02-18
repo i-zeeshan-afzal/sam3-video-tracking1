@@ -22,6 +22,8 @@ export function useVideoPlayer(options: UseVideoPlayerOptions = {}) {
     isPlaying,
     setIsPlaying,
     updateTimeAndFrame,
+    setStartFrame,
+    setEndFrame,
   } = useVideoStore();
 
   const fps = metadata?.fps || 24;
@@ -157,12 +159,20 @@ export function useVideoPlayer(options: UseVideoPlayerOptions = {}) {
           e.preventDefault();
           if (!isPlaying) stepForward();
           break;
+        case 'KeyI':
+          e.preventDefault();
+          setStartFrame(getCurrentFrame());
+          break;
+        case 'KeyO':
+          e.preventDefault();
+          setEndFrame(getCurrentFrame());
+          break;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlayPause, stepForward, stepBackward, isPlaying]);
+  }, [togglePlayPause, stepForward, stepBackward, isPlaying, setStartFrame, setEndFrame, getCurrentFrame]);
 
   return {
     videoRef,

@@ -14,7 +14,11 @@ interface TrackTimelineProps {
 export function TrackTimeline({ onSeekToFrame }: TrackTimelineProps) {
   const { tracks, mergeTracks: mergeTracksLocal, updateTracksFromFrameData } = useTrackingStore();
   const { setError, showConfirm } = useUIStore();
-  const { metadata } = useVideoStore();
+  const { metadata, startFrame, endFrame } = useVideoStore();
+
+  const totalFrames = metadata?.frameCount || 1;
+  const markerStartPercent = (startFrame / Math.max(totalFrames - 1, 1)) * 100;
+  const markerEndPercent = (endFrame / Math.max(totalFrames - 1, 1)) * 100;
 
   const handleMerge = useCallback(async (sourceId: number, targetId: number) => {
     if (!metadata) return;
@@ -63,9 +67,22 @@ export function TrackTimeline({ onSeekToFrame }: TrackTimelineProps) {
         ))}
       </div>
 
+      {/* Marker range indicator */}
+      {metadata && (
+        <div className="relative h-2 mt-2 ml-[108px] mr-[44px] rounded bg-gray-700">
+          <div
+            className="absolute top-0 bottom-0 bg-teal-600/40 rounded"
+            style={{
+              left: `${markerStartPercent}%`,
+              width: `${markerEndPercent - markerStartPercent}%`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Time markers */}
       {metadata && (
-        <div className="flex justify-between text-xs text-gray-500 mt-2 pl-[108px]">
+        <div className="flex justify-between text-xs text-gray-500 mt-1 pl-[108px]">
           <span>0s</span>
           <span>{Math.round(metadata.durationSeconds / 4)}s</span>
           <span>{Math.round(metadata.durationSeconds / 2)}s</span>

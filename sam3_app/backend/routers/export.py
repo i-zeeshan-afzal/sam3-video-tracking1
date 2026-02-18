@@ -4,8 +4,9 @@ Export API router.
 
 import uuid
 import asyncio
+from typing import Optional
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
 from fastapi.responses import FileResponse
 
 from config import get_session_dir
@@ -20,9 +21,14 @@ _export_tasks = {}
 
 
 @router.get("/export/csv/{video_id}")
-async def export_csv(video_id: str):
+async def export_csv(
+    video_id: str,
+    start_frame: Optional[int] = Query(None),
+    end_frame: Optional[int] = Query(None),
+):
     """
     Export tracking data as CSV file.
+    Optionally filter by start_frame and end_frame (inclusive).
     """
     session = session_manager.get_session(video_id)
     if not session:
@@ -46,6 +52,8 @@ async def export_csv(video_id: str):
         output_path=str(csv_path),
         video_width=metadata["width"],
         video_height=metadata["height"],
+        start_frame=start_frame,
+        end_frame=end_frame,
     )
 
     return FileResponse(
@@ -79,6 +87,8 @@ async def start_video_export(video_id: str, request: ExportVideoRequest):
         "video_id": video_id,
         "status": "pending",
         "include_masks": request.include_masks,
+        "start_frame": request.start_frame,
+        "end_frame": request.end_frame,
         "progress": 0,
     }
 
@@ -118,6 +128,8 @@ async def run_video_export(video_id: str, task_id: str):
             output_path=str(output_path),
             progress_callback=progress_callback,
             include_masks=_export_tasks[task_id].get("include_masks", False),
+            start_frame=_export_tasks[task_id].get("start_frame"),
+            end_frame=_export_tasks[task_id].get("end_frame"),
         )
 
         _export_tasks[task_id]["status"] = "completed"

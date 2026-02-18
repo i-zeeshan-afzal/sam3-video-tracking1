@@ -51,6 +51,7 @@ class TrackRequest(BaseModel):
     """Request to start tracking."""
     video_id: str
     start_frame: int = 0
+    end_frame: Optional[int] = None
     boxes: List[BoundingBox]
     text_prompt: Optional[str] = None
     chunk_size: int = 500
@@ -81,6 +82,8 @@ class SegmentClickResponse(BaseModel):
 class ExportVideoRequest(BaseModel):
     """Request to export annotated video."""
     include_masks: bool = False
+    start_frame: Optional[int] = None
+    end_frame: Optional[int] = None
 
 
 class ExportResponse(BaseModel):

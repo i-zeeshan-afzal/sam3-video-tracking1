@@ -303,8 +303,9 @@ class SAM3Tracker:
         video_path: str,
         frame_reader: VideoFrameReader,
         start_frame: int,
-        boxes: List[dict],
-        text_prompt: Optional[str],
+        end_frame: Optional[int] = None,
+        boxes: List[dict] = None,
+        text_prompt: Optional[str] = None,
         chunk_size: int = SAM3_CHUNK_SIZE,
         iou_threshold: float = SAM3_IOU_THRESHOLD,
         session_dir: Path = None,
@@ -317,6 +318,7 @@ class SAM3Tracker:
             video_path: Path to video file
             frame_reader: VideoFrameReader instance
             start_frame: Frame to start tracking from
+            end_frame: Frame to stop tracking at (inclusive). None = last frame.
             boxes: Initial bounding boxes (user-drawn)
             text_prompt: Optional text prompt
             chunk_size: Frames per chunk
@@ -327,11 +329,15 @@ class SAM3Tracker:
         Returns:
             TrackingData with all detections
         """
+        if boxes is None:
+            boxes = []
+
         if not self._model_loaded:
             self.load_model()
 
         total_frames = len(frame_reader)
-        remaining_frames = total_frames - start_frame
+        effective_end = min(end_frame, total_frames - 1) if end_frame is not None else total_frames - 1
+        remaining_frames = effective_end - start_frame + 1
         num_chunks = (remaining_frames + chunk_size - 1) // chunk_size
 
         # Avoid tiny last chunks (can cause SAM3 session issues)
@@ -361,7 +367,7 @@ class SAM3Tracker:
 
         for chunk_idx in range(num_chunks):
             chunk_start = start_frame + (chunk_idx * chunk_size)
-            chunk_end = min(chunk_start + chunk_size, total_frames)
+            chunk_end = min(chunk_start + chunk_size, effective_end + 1)
             chunk_frame_count = chunk_end - chunk_start
 
             # Extract chunk frames
