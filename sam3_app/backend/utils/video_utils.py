@@ -155,6 +155,7 @@ def render_frame_with_boxes(
     line_width: int = 2,
     font_scale: float = 0.6,
     show_labels: bool = True,
+    frame_number: Optional[int] = None,
 ) -> np.ndarray:
     """
     Render bounding boxes on a frame.
@@ -166,11 +167,36 @@ def render_frame_with_boxes(
         line_width: Box border width
         font_scale: Label font scale
         show_labels: Whether to show ID labels
+        frame_number: Optional absolute frame number to display
 
     Returns:
         RGB numpy array with boxes drawn
     """
     overlay = frame.copy()
+
+    # Draw frame number in top-left corner
+    if frame_number is not None:
+        frame_label = f"Frame: {frame_number}"
+        fn_scale = font_scale * 1.2
+        (fw, fh), _ = cv2.getTextSize(frame_label, cv2.FONT_HERSHEY_SIMPLEX, fn_scale, 2)
+        padding = 8
+        cv2.rectangle(
+            overlay,
+            (0, 0),
+            (fw + padding * 2, fh + padding * 2),
+            (0, 0, 0),
+            -1,
+        )
+        cv2.putText(
+            overlay,
+            frame_label,
+            (padding, fh + padding),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            fn_scale,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
 
     for det in detections:
         # Get color
