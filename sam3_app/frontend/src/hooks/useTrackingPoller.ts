@@ -16,8 +16,9 @@ export function useTrackingPoller(options: UseTrackingPollerOptions = {}) {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const trackingRangeRef = useRef<{ startFrame: number; endFrame: number } | null>(null);
 
-  const { setFrameData, updateTracksFromFrameData } = useTrackingStore();
+  const { setFrameData, mergeFrameData, updateTracksFromFrameData } = useTrackingStore();
   const { setProgress, setError, setMode } = useUIStore();
 
   const stopPolling = useCallback(() => {
@@ -28,9 +29,12 @@ export function useTrackingPoller(options: UseTrackingPollerOptions = {}) {
     setIsPolling(false);
   }, []);
 
-  const startPolling = useCallback((newTaskId: string) => {
+  const startPolling = useCallback((newTaskId: string, startFrame?: number, endFrame?: number) => {
     stopPolling();
     setTaskId(newTaskId);
+    trackingRangeRef.current = startFrame !== undefined && endFrame !== undefined
+      ? { startFrame, endFrame }
+      : null;
     setIsPolling(true);
     setMode('tracking');
     setProgress({ percent: 0, message: 'Starting tracking...' });
@@ -56,8 +60,13 @@ export function useTrackingPoller(options: UseTrackingPollerOptions = {}) {
           // Fetch full results
           const results = await getTrackingResults(taskId);
 
-          // Load all frame data into the store
-          setFrameData(results);
+          // Merge or replace frame data in the store
+          const range = trackingRangeRef.current;
+          if (range) {
+            mergeFrameData(results, range.startFrame, range.endFrame);
+          } else {
+            setFrameData(results);
+          }
           updateTracksFromFrameData();
 
           setProgress({ percent: 100, message: 'Tracking complete' });

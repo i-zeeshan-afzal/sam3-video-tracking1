@@ -151,6 +151,37 @@ class TrackingData:
                     d.track_id = target_id
         self._track_ids.discard(source_id)
 
+    def merge_from(self, other: "TrackingData", start_frame: int, end_frame: int):
+        """Merge tracking data from another TrackingData, replacing frames in [start_frame, end_frame]."""
+        # Delete existing frames in the range
+        frames_to_delete = [f for f in self._frames if start_frame <= f <= end_frame]
+        for f in frames_to_delete:
+            del self._frames[f]
+
+        # Insert all frames from other
+        for frame_index, detections in other._frames.items():
+            self._frames[frame_index] = detections
+
+        # Rebuild track IDs
+        self._track_ids = set()
+        for detections in self._frames.values():
+            for d in detections:
+                self._track_ids.add(d.track_id)
+
+    def merge_tracks_in_range(self, source_id: int, target_id: int, start_frame: int, end_frame: int):
+        """Rename source_id to target_id only within [start_frame, end_frame]."""
+        for frame_index, detections in self._frames.items():
+            if start_frame <= frame_index <= end_frame:
+                for d in detections:
+                    if d.track_id == source_id:
+                        d.track_id = target_id
+
+        # Rebuild track IDs
+        self._track_ids = set()
+        for detections in self._frames.values():
+            for d in detections:
+                self._track_ids.add(d.track_id)
+
     def get_track_info(self, track_id: int, color: str) -> TrackInfo:
         """Get info about a specific track."""
         frames_with_track = []

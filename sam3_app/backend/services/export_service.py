@@ -149,6 +149,7 @@ class ExportService:
                     line_width=2,
                     font_scale=0.6,
                     show_labels=True,
+                    frame_number=frame_idx,
                 )
 
                 # Convert RGB to BGR for OpenCV

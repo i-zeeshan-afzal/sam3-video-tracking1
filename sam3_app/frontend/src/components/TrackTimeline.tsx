@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { TrackBar } from './TrackBar';
 import { useTrackingStore } from '@/stores/trackingStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -12,7 +12,7 @@ interface TrackTimelineProps {
 }
 
 export function TrackTimeline({ onSeekToFrame }: TrackTimelineProps) {
-  const { tracks, mergeTracks: mergeTracksLocal, updateTracksFromFrameData } = useTrackingStore();
+  const { tracks, mergeTracksInRange, updateTracksFromFrameData } = useTrackingStore();
   const { setError, showConfirm } = useUIStore();
   const { metadata, startFrame, endFrame } = useVideoStore();
 
@@ -20,27 +20,35 @@ export function TrackTimeline({ onSeekToFrame }: TrackTimelineProps) {
   const markerStartPercent = (startFrame / Math.max(totalFrames - 1, 1)) * 100;
   const markerEndPercent = (endFrame / Math.max(totalFrames - 1, 1)) * 100;
 
-  const handleMerge = useCallback(async (sourceId: number, targetId: number) => {
+  // Collect all track IDs for dropdown options
+  const allTrackIds = useMemo(() => tracks.map((t) => t.trackId), [tracks]);
+
+  const handleMergeSegment = useCallback(async (
+    sourceId: number,
+    targetId: number,
+    segStartFrame: number,
+    segEndFrame: number,
+  ) => {
     if (!metadata) return;
 
     const confirmed = await showConfirm(
-      'Merge Tracks?',
-      `This will merge Track ${sourceId} into Track ${targetId}. All detections from Track ${sourceId} will be reassigned.`,
+      'Reassign Segment?',
+      `This will reassign Track ${sourceId} to Track ${targetId} for frames ${segStartFrame}–${segEndFrame}.`,
     );
 
     if (!confirmed) return;
 
     try {
-      // Update backend
-      await mergeTracks(metadata.videoId, sourceId, targetId);
+      // Update backend (range-scoped merge)
+      await mergeTracks(metadata.videoId, sourceId, targetId, segStartFrame, segEndFrame);
 
       // Update local state
-      mergeTracksLocal(sourceId, targetId);
+      mergeTracksInRange(sourceId, targetId, segStartFrame, segEndFrame);
       updateTracksFromFrameData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to merge tracks');
+      setError(err instanceof Error ? err.message : 'Failed to reassign segment');
     }
-  }, [metadata, mergeTracksLocal, updateTracksFromFrameData, setError, showConfirm]);
+  }, [metadata, mergeTracksInRange, updateTracksFromFrameData, setError, showConfirm]);
 
   if (tracks.length === 0) {
     return (
@@ -60,8 +68,9 @@ export function TrackTimeline({ onSeekToFrame }: TrackTimelineProps) {
           <TrackBar
             key={track.trackId}
             track={track}
+            allTrackIds={allTrackIds}
             allTracks={tracks}
-            onMerge={handleMerge}
+            onMergeSegment={handleMergeSegment}
             onSeekToFrame={onSeekToFrame}
           />
         ))}

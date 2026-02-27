@@ -54,6 +54,14 @@ class SessionManager:
             return self._sessions[video_id].get("tracking_data")
         return None
 
+    def merge_tracking_data(self, video_id: str, new_data, start_frame: int, end_frame: int):
+        """Merge new tracking data into existing data for the given frame range."""
+        existing = self.get_tracking_data(video_id)
+        if existing is None:
+            self.set_tracking_data(video_id, new_data)
+        else:
+            existing.merge_from(new_data, start_frame, end_frame)
+
     def cleanup_session(self, video_id: str):
         """Clean up a specific session."""
         if video_id in self._sessions:

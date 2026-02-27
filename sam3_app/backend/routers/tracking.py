@@ -7,7 +7,8 @@ import traceback
 import uuid
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Query
 
 import torch
 
@@ -191,8 +192,8 @@ def _run_tracking_task(
                 progress_callback=progress_callback,
             )
 
-        # Store results in session
-        session_manager.set_tracking_data(video_id, tracking_data)
+        # Merge results into existing session data
+        session_manager.merge_tracking_data(video_id, tracking_data, start_frame, end_frame)
 
         _tracking_tasks[task_id].update({
             "status": "completed",
@@ -295,13 +296,22 @@ async def get_tracks(video_id: str):
 
 
 @router.post("/tracks/{video_id}/merge")
-async def merge_tracks(video_id: str, source_track_id: int, target_track_id: int):
-    """Merge two tracks."""
+async def merge_tracks(
+    video_id: str,
+    source_track_id: int,
+    target_track_id: int,
+    start_frame: Optional[int] = Query(None),
+    end_frame: Optional[int] = Query(None),
+):
+    """Merge two tracks, optionally only within a frame range."""
     tracking_data = session_manager.get_tracking_data(video_id)
     if not tracking_data:
         raise HTTPException(status_code=404, detail="No tracking data found")
 
-    tracking_data.merge_tracks(source_track_id, target_track_id)
+    if start_frame is not None and end_frame is not None:
+        tracking_data.merge_tracks_in_range(source_track_id, target_track_id, start_frame, end_frame)
+    else:
+        tracking_data.merge_tracks(source_track_id, target_track_id)
 
     return {
         "status": "ok",
