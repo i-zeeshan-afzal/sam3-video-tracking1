@@ -11,19 +11,19 @@ export function ExportPanel() {
   const [isExportingVideo, setIsExportingVideo] = useState(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { metadata, startFrame, endFrame } = useVideoStore();
+  const { metadata } = useVideoStore();
   const { frameData } = useTrackingStore();
   const { setMode, setError, setProgress } = useUIStore();
 
   const hasTrackingData = frameData.size > 0;
 
-  // Export CSV
+  // Export CSV (all tracking data)
   const handleExportCsv = useCallback(() => {
     if (!metadata) return;
-    window.open(getExportCsvUrl(metadata.videoId, startFrame, endFrame), '_blank');
-  }, [metadata, startFrame, endFrame]);
+    window.open(getExportCsvUrl(metadata.videoId), '_blank');
+  }, [metadata]);
 
-  // Export Video with polling
+  // Export Video with polling (all tracking data)
   const handleExportVideo = useCallback(async () => {
     if (!metadata) return;
 
@@ -32,7 +32,7 @@ export function ExportPanel() {
       setMode('exporting');
       setProgress({ percent: 0, message: 'Starting video export...' });
 
-      const taskId = await startVideoExport(metadata.videoId, false, startFrame, endFrame);
+      const taskId = await startVideoExport(metadata.videoId, false);
 
       // Poll for completion
       pollIntervalRef.current = setInterval(async () => {
@@ -64,7 +64,7 @@ export function ExportPanel() {
       setMode('editing');
       setIsExportingVideo(false);
     }
-  }, [metadata, startFrame, endFrame, setMode, setProgress, setError]);
+  }, [metadata, setMode, setProgress, setError]);
 
   if (!hasTrackingData) {
     return null;
@@ -73,7 +73,7 @@ export function ExportPanel() {
   return (
     <div className="bg-gray-800 rounded-lg p-4">
       <h3 className="text-sm font-semibold text-gray-400 mb-3">
-        Export <span className="font-normal text-gray-500">(frames {startFrame}–{endFrame})</span>
+        Export <span className="font-normal text-gray-500">(all tracking data)</span>
       </h3>
       <div className="flex gap-3">
         <button
