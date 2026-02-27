@@ -6,7 +6,9 @@
       "mcp__claude-context__index_codebase",
       "WebSearch",
       "Bash(ollama pull:*)",
-      "mcp__claude-context__search_code"
+      "mcp__claude-context__search_code",
+      "Bash(npx next:*)",
+      "Bash(python:*)"
     ]
   },
   "enabledMcpjsonServers": [

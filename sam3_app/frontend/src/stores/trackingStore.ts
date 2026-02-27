@@ -26,12 +26,14 @@ interface TrackingState {
 
   // Actions
   setFrameData: (frames: Record<number, Detection[]>) => void;
+  mergeFrameData: (frames: Record<number, Detection[]>, startFrame: number, endFrame: number) => void;
   addFrameData: (frameIndex: number, detections: Detection[]) => void;
   getFrameData: (frameIndex: number) => Detection[];
   clearFromFrame: (startFrame: number) => void;
 
   setTracks: (tracks: TrackInfo[]) => void;
   mergeTracks: (sourceId: number, targetId: number) => void;
+  mergeTracksInRange: (sourceId: number, targetId: number, startFrame: number, endFrame: number) => void;
   updateTracksFromFrameData: () => void;
 
   setEditingBoxes: (boxes: BoundingBox[]) => void;
@@ -70,6 +72,31 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
         }
       }
     }
+    set({ frameData: newFrameData, nextTrackId: maxTrackId });
+  },
+
+  mergeFrameData: (frames, startFrame, endFrame) => {
+    const { frameData, nextTrackId } = get();
+    const newFrameData = new Map(frameData);
+
+    // Delete existing frames in the range
+    for (const frameIndex of newFrameData.keys()) {
+      if (frameIndex >= startFrame && frameIndex <= endFrame) {
+        newFrameData.delete(frameIndex);
+      }
+    }
+
+    // Insert new frames
+    let maxTrackId = nextTrackId;
+    for (const [frameIndex, detections] of Object.entries(frames)) {
+      newFrameData.set(parseInt(frameIndex), detections as Detection[]);
+      for (const det of detections as Detection[]) {
+        if (det.trackId >= maxTrackId) {
+          maxTrackId = det.trackId + 1;
+        }
+      }
+    }
+
     set({ frameData: newFrameData, nextTrackId: maxTrackId });
   },
 
@@ -124,6 +151,24 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
     const newTracks = tracks.filter((t) => t.trackId !== sourceId);
 
     set({ frameData: newFrameData, tracks: newTracks });
+  },
+
+  mergeTracksInRange: (sourceId, targetId, startFrame, endFrame) => {
+    const { frameData } = get();
+    const newFrameData = new Map<number, Detection[]>();
+
+    for (const [frameIndex, detections] of frameData.entries()) {
+      if (frameIndex >= startFrame && frameIndex <= endFrame) {
+        const updatedDetections = detections.map((det) =>
+          det.trackId === sourceId ? { ...det, trackId: targetId } : det
+        );
+        newFrameData.set(frameIndex, updatedDetections);
+      } else {
+        newFrameData.set(frameIndex, detections);
+      }
+    }
+
+    set({ frameData: newFrameData });
   },
 
   updateTracksFromFrameData: () => {

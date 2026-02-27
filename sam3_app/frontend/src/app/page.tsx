@@ -26,8 +26,8 @@ export default function Home() {
   });
 
   // Handle tracking start
-  const handleStartTracking = useCallback((taskId: string) => {
-    startPolling(taskId);
+  const handleStartTracking = useCallback((taskId: string, startFrame: number, endFrame: number) => {
+    startPolling(taskId, startFrame, endFrame);
   }, [startPolling]);
 
   // Handle seek from timeline

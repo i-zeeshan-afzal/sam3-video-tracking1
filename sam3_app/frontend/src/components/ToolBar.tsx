@@ -8,7 +8,7 @@ import { useTrackingStore } from '@/stores/trackingStore';
 import { detectObjects, startTracking, closeSegmentSession } from '@/lib/api';
 
 interface ToolBarProps {
-  onStartTracking: (taskId: string) => void;
+  onStartTracking: (taskId: string, startFrame: number, endFrame: number) => void;
 }
 
 export function ToolBar({ onStartTracking }: ToolBarProps) {
@@ -89,7 +89,7 @@ export function ToolBar({ onStartTracking }: ToolBarProps) {
         endFrame,
       );
 
-      onStartTracking(taskId);
+      onStartTracking(taskId, startFrame, endFrame);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start tracking');
       setMode('editing');
