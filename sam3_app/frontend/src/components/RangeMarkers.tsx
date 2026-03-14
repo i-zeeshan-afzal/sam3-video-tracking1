@@ -92,25 +92,52 @@ export function RangeMarkers({ onSeekToFrame }: RangeMarkersProps) {
 
   return (
     <div className="mt-2">
-      {/* Buttons row */}
+      {/* Buttons row with manual inputs */}
       <div className="flex items-center justify-between mb-1">
-        <button
-          onClick={handleSetStartHere}
-          className="text-xs px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-teal-400"
-          title="Set start marker to current frame (I)"
-        >
-          Set Start Here
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={handleSetStartHere}
+            className="text-xs px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-teal-400"
+            title="Set start marker to current frame (I)"
+          >
+            Set Start Here
+          </button>
+          <input
+            type="number"
+            min={0}
+            max={endFrame - 1}
+            value={startFrame}
+            onChange={(e) => {
+              const v = Math.max(0, Math.min(Number(e.target.value), endFrame - 1));
+              setStartFrame(v);
+              seekAndLoad(v);
+            }}
+            className="w-16 text-xs px-1 py-0.5 rounded bg-gray-800 border border-gray-600 text-teal-400 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+        </div>
         <span className="text-xs text-gray-500">
           Range: {startFrame} — {endFrame} ({endFrame - startFrame + 1} frames)
         </span>
-        <button
-          onClick={handleSetEndHere}
-          className="text-xs px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-orange-400"
-          title="Set end marker to current frame (O)"
-        >
-          Set End Here
-        </button>
+        <div className="flex items-center gap-1">
+          <input
+            type="number"
+            min={startFrame + 1}
+            max={totalFrames - 1}
+            value={endFrame}
+            onChange={(e) => {
+              const v = Math.max(startFrame + 1, Math.min(Number(e.target.value), totalFrames - 1));
+              setEndFrame(v);
+            }}
+            className="w-16 text-xs px-1 py-0.5 rounded bg-gray-800 border border-gray-600 text-orange-400 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <button
+            onClick={handleSetEndHere}
+            className="text-xs px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-orange-400"
+            title="Set end marker to current frame (O)"
+          >
+            Set End Here
+          </button>
+        </div>
       </div>
 
       {/* Track */}

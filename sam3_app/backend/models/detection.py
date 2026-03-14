@@ -22,12 +22,12 @@ class Detection:
     def to_dict(self) -> dict:
         """Convert to dictionary (excludes mask)."""
         return {
-            "track_id": self.track_id,
-            "x": self.x,
-            "y": self.y,
-            "width": self.width,
-            "height": self.height,
-            "confidence": self.confidence,
+            "track_id": int(self.track_id),
+            "x": float(self.x),
+            "y": float(self.y),
+            "width": float(self.width),
+            "height": float(self.height),
+            "confidence": float(self.confidence),
         }
 
     def to_relative(self, video_width: int, video_height: int) -> "Detection":

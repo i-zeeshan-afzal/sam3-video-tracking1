@@ -31,7 +31,9 @@ export function useVideoPlayer(options: UseVideoPlayerOptions = {}) {
   // Play video
   const play = useCallback(() => {
     if (videoRef.current) {
-      videoRef.current.play();
+      videoRef.current.play().catch((err) => {
+        console.warn('Video play failed:', err.message);
+      });
     }
   }, []);
 

@@ -8,7 +8,8 @@
       "Bash(ollama pull:*)",
       "mcp__claude-context__search_code",
       "Bash(npx next:*)",
-      "Bash(python:*)"
+      "Bash(python:*)",
+      "Bash(git checkout:*)"
     ]
   },
   "enabledMcpjsonServers": [
