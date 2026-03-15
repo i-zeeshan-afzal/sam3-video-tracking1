@@ -17,7 +17,10 @@ const api = axios.create({
 });
 
 // Upload video
-export async function uploadVideo(file: File): Promise<VideoMetadata> {
+export async function uploadVideo(
+  file: File,
+  onUploadProgress?: (progressEvent: { loaded: number; total: number; percent: number }) => void,
+): Promise<VideoMetadata> {
   const formData = new FormData();
   formData.append('video', file);
 
@@ -25,7 +28,16 @@ export async function uploadVideo(file: File): Promise<VideoMetadata> {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
-    timeout: 120000,  // 2 minute timeout for large files
+    timeout: 1800000,  // 30 minute timeout for very large files
+    onUploadProgress: (event) => {
+      if (onUploadProgress && event.total) {
+        onUploadProgress({
+          loaded: event.loaded,
+          total: event.total,
+          percent: Math.round((event.loaded / event.total) * 100),
+        });
+      }
+    },
   });
 
   const data = response.data;

@@ -18,5 +18,9 @@ tqdm>=4.66.0
 pydantic>=2.0.0
 python-dotenv>=1.0.0
 
+# SAM3 runtime dependencies
+einops>=0.7.0
+decord
+pycocotools
 # SAM3 model (installed from local/pip)
 # sam3

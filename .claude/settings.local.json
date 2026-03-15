@@ -9,7 +9,9 @@
       "mcp__claude-context__search_code",
       "Bash(npx next:*)",
       "Bash(python:*)",
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "Bash(chmod +x /home/zeeshan/projects/sam3-video-tracking1/sam3_app/scripts/runpod_start.sh)",
+      "Bash(git status:*)"
     ]
   },
   "enabledMcpjsonServers": [

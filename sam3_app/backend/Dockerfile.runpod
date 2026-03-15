@@ -1,0 +1,71 @@
+# RunPod Dockerfile - SAM3 Video Tracker Backend
+# Full image with PyTorch + SAM3 for RunPod GPU pods
+#
+# IMPORTANT: Build from the REPO ROOT (not backend/):
+#   cd sam3-video-tracking1
+#   docker build -f sam3_app/backend/Dockerfile.runpod -t sam3-tracker-runpod .
+#   docker push <your-registry>/sam3-tracker-runpod:latest
+#
+# Then use the image as a RunPod custom template.
+
+FROM nvidia/cuda:12.1.1-cudnn8-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# System dependencies
+RUN apt-get update && apt-get install -y \
+    python3.10 \
+    python3-pip \
+    python3.10-venv \
+    python3.10-dev \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    ffmpeg \
+    git \
+    curl \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set Python aliases
+RUN ln -sf /usr/bin/python3.10 /usr/bin/python && \
+    ln -sf /usr/bin/pip3 /usr/bin/pip
+
+# Install PyTorch with CUDA 12.1 support
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir \
+    torch==2.5.1 \
+    torchvision==0.20.1 \
+    --index-url https://download.pytorch.org/whl/cu121
+
+# Install SAM3 package (copy full repo for editable install)
+COPY pyproject.toml /workspace/pyproject.toml
+COPY sam3/ /workspace/sam3/
+RUN pip install --no-cache-dir -e /workspace
+
+# Install backend dependencies
+COPY sam3_app/backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# Copy backend application code
+COPY sam3_app/backend/ /app/
+WORKDIR /app
+
+# Create temp directory
+RUN mkdir -p /tmp/sam3tracker
+
+# Allow all CORS origins by default (frontend connects from user's local machine)
+ENV CORS_ORIGINS="*"
+ENV TEMP_DIR=/tmp/sam3tracker
+ENV SAM3_CHUNK_SIZE=500
+ENV SAM3_IOU_THRESHOLD=0.3
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

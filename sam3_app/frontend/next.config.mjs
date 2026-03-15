@@ -18,6 +18,12 @@ const nextConfig = {
         port: '8000',
         pathname: '/api/**',
       },
+      // RunPod proxy URLs (https://<pod-id>-8000.proxy.runpod.net)
+      {
+        protocol: 'https',
+        hostname: '*.proxy.runpod.net',
+        pathname: '/api/**',
+      },
     ],
   },
   // Webpack config for p5.js

@@ -1,0 +1,21 @@
+# Docker ignore for repo-root context builds (e.g., Dockerfile.runpod)
+__pycache__
+*.pyc
+*.pyo
+.git
+.github
+.venv
+venv/
+*.egg-info/
+dist/
+build/
+examples/
+assets/
+scripts/
+*.md
+.pytest_cache/
+.coverage
+htmlcov/
+sam3_app/frontend/
+sam3_app/frontend/node_modules/
+sam3_app/frontend/.next/
