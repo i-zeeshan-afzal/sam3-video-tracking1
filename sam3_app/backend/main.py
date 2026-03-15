@@ -48,21 +48,29 @@ app = FastAPI(
 # CORS middleware for frontend access
 # Set CORS_ORIGINS env var to control allowed origins (comma-separated, or "*" for all)
 if CORS_ORIGINS == "*":
-    cors_origins = ["*"]
+    # Use allow_origin_regex to reflect the actual request origin back,
+    # because allow_origins=["*"] with allow_credentials=True is rejected by browsers.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r".*",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["*"],
+    )
 else:
     cors_origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()]
     cors_origins.extend([
         "http://host.docker.internal:3000",  # Docker Desktop
     ])
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["*"],
-)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["*"],
+    )
 
 # Include routers
 app.include_router(upload.router, prefix="/api", tags=["upload"])
