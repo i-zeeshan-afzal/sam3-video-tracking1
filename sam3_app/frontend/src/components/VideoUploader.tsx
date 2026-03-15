@@ -9,6 +9,8 @@ import { useUIStore } from '@/stores/uiStore';
 export function VideoUploader() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadedBytes, setUploadedBytes] = useState(0);
+  const [totalBytes, setTotalBytes] = useState(0);
 
   const { setMetadata } = useVideoStore();
   const { mode, setMode, setError } = useUIStore();
@@ -22,15 +24,26 @@ export function VideoUploader() {
     try {
       setMode('uploading');
       setUploadProgress(0);
+      setUploadedBytes(0);
+      setTotalBytes(file.size);
 
-      // Upload to backend
-      const metadata = await uploadVideo(file);
+      // Upload to backend with progress tracking
+      const metadata = await uploadVideo(file, ({ loaded, total, percent }) => {
+        setUploadProgress(percent);
+        setUploadedBytes(loaded);
+        setTotalBytes(total);
+      });
 
       setMetadata(metadata);
       setMode('editing');
       setUploadProgress(100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      const message = err instanceof Error ? err.message : 'Upload failed';
+      if (message.includes('timeout')) {
+        setError('Upload timed out. Try a smaller video or check your connection.');
+      } else {
+        setError(message);
+      }
       setMode('idle');
     }
   }, [setMetadata, setMode, setError]);
@@ -63,6 +76,12 @@ export function VideoUploader() {
   }, [handleUpload]);
 
   if (mode === 'uploading') {
+    const formatSize = (bytes: number) => {
+      if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+      if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
+      return `${(bytes / 1e3).toFixed(0)} KB`;
+    };
+
     return (
       <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-gray-600 rounded-lg bg-gray-800/50">
         <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full spinner mb-4" />
@@ -73,6 +92,12 @@ export function VideoUploader() {
             style={{ width: `${uploadProgress}%` }}
           />
         </div>
+        <p className="text-sm text-gray-400 mt-2">
+          {uploadProgress}%
+          {totalBytes > 0 && (
+            <span> — {formatSize(uploadedBytes)} / {formatSize(totalBytes)}</span>
+          )}
+        </p>
       </div>
     );
   }
