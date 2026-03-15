@@ -14,7 +14,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
-from config import ensure_temp_dir, TEMP_DIR
+from config import ensure_temp_dir, TEMP_DIR, CORS_ORIGINS
 from routers import upload, frames, tracking, export, segment
 from utils.cleanup import session_manager
 
@@ -46,14 +46,18 @@ app = FastAPI(
 )
 
 # CORS middleware for frontend access
-# Allows connections from Windows frontend to WSL backend
+# Set CORS_ORIGINS env var to control allowed origins (comma-separated, or "*" for all)
+if CORS_ORIGINS == "*":
+    cors_origins = ["*"]
+else:
+    cors_origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()]
+    cors_origins.extend([
+        "http://host.docker.internal:3000",  # Docker Desktop
+    ])
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://host.docker.internal:3000",  # Docker Desktop
-    ],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

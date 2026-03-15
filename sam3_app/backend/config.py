@@ -8,6 +8,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# CORS settings
+# Comma-separated list of allowed origins, or "*" to allow all
+CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+
 # Base directories
 BASE_DIR = Path(__file__).parent
 TEMP_DIR = Path(os.getenv("TEMP_DIR", "/tmp/sam3tracker"))
